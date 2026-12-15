@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "translation": {"type": "string"},
+    "pattern": {"type": "string"},
+    "skeleton": {"type": "string"},
+    "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}},
+    "grammar_points": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"quote": {"type": "string"}, "explanation": {"type": "string"}},
+        "required": ["quote", "explanation"]
+      }
+    },
+    "ambiguities": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["translation", "pattern", "skeleton", "parts", "grammar_points", "ambiguities"],
+  "$defs": {
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string"},
+        "role": {"type": "string", "enum": ["subject", "predicate", "object", "predicative", "attribute", "adverbial", "complement", "connective", "other"]},
+        "explanation": {"type": "string"},
+        "children": {"type": "array", "items": {"$ref": "#/$defs/part"}}
+      },
+      "required": ["text", "role", "explanation", "children"]
+    }
+  }
+}

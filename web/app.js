@@ -1,6 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const state = {token: '', settings: {}, providers: {}, codexStatus: {}, codexRuntime: {}, history: [], result: null, detail: 'concise', busy: false, tab: 'all'};
+const state = {token: '', settings: {}, providers: {}, codexStatus: {}, codexRuntime: {}, history: [], result: null, detailCache: new Map(), detail: 'concise', busy: false, tab: 'all'};
 const part = (text, role, label, explanation, children = []) => ({text, role, label, explanation, children});
 const demos = [
   {
@@ -40,11 +40,12 @@ async function api(path, data) {
   } finally { clearTimeout(timer); }
 }
 function updateCount() { $('char-count').textContent = `${$('sentence').value.length} / 4000`; }
-function setBusy(busy) {
+function setBusy(busy, expanding = false) {
   state.busy = busy; $('loading').hidden = !busy;
   $('analyze').disabled = busy; $('sentence').disabled = busy; $('new-analysis').disabled = busy;
-  document.querySelectorAll('[data-example], [data-detail], .history-item').forEach(button => button.disabled = busy);
+  document.querySelectorAll('[data-example], [data-detail], .history-item, #expand-result, #collapse-result, #delete-result').forEach(button => button.disabled = busy);
   if (busy) {
+    $('loading-title').textContent = expanding ? '正在补充详细讲解…' : '正在读懂这个句子…';
     const start = Date.now(); $('loading-text').textContent = '识别主干、修饰关系与关键语法';
     setBusy.timer = setInterval(() => { const seconds = Math.floor((Date.now() - start) / 1000); const source = state.settings.provider === 'codex' ? 'Codex' : 'AI 接口'; $('loading-text').textContent = seconds < 15 ? `识别主干、修饰关系与关键语法 · ${seconds} 秒` : `正在等待 ${source} 返回解析，请稍候 · ${seconds} 秒`; }, 1000);
   } else clearInterval(setBusy.timer);
@@ -129,9 +130,19 @@ function selectTab(tab) {
 }
 function renderResult(result) {
   state.result = result;
+  const concise = result.detail === 'concise';
+  if (result.concise_version && result.id) state.detailCache.set(result.id, result);
   $('empty-state').hidden = true; $('result').hidden = false;
-  $('result-badge').textContent = result.demo ? '离线示例预览' : result.provider === 'codex' ? 'Codex 会员解析' : 'AI 解析';
+  $('result-badge').textContent = result.demo ? '离线示例预览' : concise ? '快速解析' : '详细讲解';
   for (const [id, value] of Object.entries({original: result.sentence, translation: result.translation, literal: result.literal_translation, pattern: result.pattern, skeleton: result.skeleton, 'skeleton-translation': result.skeleton_translation})) $(id).textContent = value;
+  $('literal-details').hidden = !result.literal_translation;
+  $('skeleton-translation').hidden = !result.skeleton_translation;
+  $('reading-card').hidden = !result.reading_steps.length;
+  $('expand-result').hidden = !concise || !result.id || Boolean(result.demo);
+  $('collapse-result').hidden = !result.concise_version;
+  $('detail-action').hidden = $('expand-result').hidden && $('collapse-result').hidden;
+  $('expand-result').textContent = '展开详细讲解';
+  $('detail-action-title').textContent = concise ? '还想理解得更深入？' : '已补充详细讲解';
   const blocks = $('sentence-blocks'), tree = $('parts-tree'); blocks.replaceChildren(); tree.replaceChildren();
   for (const item of result.parts) {
     const block = el('div', `sentence-block ${item.role}`); block.append(el('strong', '', item.text), el('small', '', item.label)); blocks.append(block); tree.append(renderPart(item));
@@ -166,12 +177,28 @@ async function analyze() {
   finally { setBusy(false); if (state.settings.provider === 'codex') pollRuntime(); }
   if (result) { try { await refreshHistory(); } catch { toast('解析成功，记录列表暂时未能刷新。'); } }
 }
+async function expandAnalysis() {
+  if (state.busy || !state.result?.id || state.result.demo || state.result.detail !== 'concise') return;
+  const original = state.result;
+  const cached = state.detailCache.get(original.id);
+  if (cached) { renderResult(cached); showError(''); return; }
+  showError(''); setBusy(true, true); $('expand-result').textContent = '正在补充详细讲解…';
+  let expanded;
+  try { expanded = await api('/api/expand', {id: original.id}); renderResult(expanded); }
+  catch (error) { showError(`详细讲解未完成，快速解析已保留。${error.message}`); toast('详细讲解未完成，快速结果已保留'); }
+  finally { setBusy(false); $('expand-result').textContent = '展开详细讲解'; if (state.settings.provider === 'codex') pollRuntime(); }
+  if (expanded) { try { await refreshHistory(); } catch { toast('详细讲解已保存，记录列表暂时未能刷新。'); } }
+}
 function markdown(result) {
-  const lines = ['# 英文句子解析', '', `> ${result.sentence}`, '', '## 翻译', '', result.translation, '', `直译：${result.literal_translation}`, '', '## 句子主干', '', `句型：${result.pattern}`, '', result.skeleton, '', result.skeleton_translation, '', '## 分层拆解', ''];
+  const lines = ['# 英文句子解析', '', `> ${result.sentence}`, '', '## 翻译', '', result.translation, ''];
+  if (result.literal_translation) lines.push(`直译：${result.literal_translation}`, '');
+  lines.push('## 句子主干', '', `句型：${result.pattern}`, '', result.skeleton, '');
+  if (result.skeleton_translation) lines.push(result.skeleton_translation, '');
+  lines.push('## 分层拆解', '');
   function addPart(item, depth = 0) { lines.push(`${'  '.repeat(depth)}- **${item.label}**：${item.text.trim()} — ${item.explanation}`); item.children?.forEach(child => addPart(child, depth + 1)); }
   result.parts.forEach(item => addPart(item)); lines.push('', '## 关键语法与表达', '');
   result.grammar_points.forEach(point => lines.push(`### ${point.title}`, '', `> ${point.quote}`, '', point.explanation, ''));
-  lines.push('## 理解与翻译顺序', ''); result.reading_steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`));
+  if (result.reading_steps.length) { lines.push('## 理解与翻译顺序', ''); result.reading_steps.forEach((step, index) => lines.push(`${index + 1}. ${step}`)); }
   if (result.ambiguities.length) { lines.push('', '## 需要留意', ''); result.ambiguities.forEach(note => lines.push(`- ${note}`)); }
   lines.push('', '---', result.demo ? '人工编写的离线示例预览。' : `由 ${result.model} 生成于 ${result.created_at}。AI 解析请结合语境核对。`, '');
   return lines.join('\n');
@@ -200,7 +227,15 @@ function initEvents() {
     if (event.key.toLowerCase() === 'n' && !event.ctrlKey && !event.altKey && !event.metaKey && !inDialog && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) newAnalysis();
   });
   document.querySelectorAll('[data-detail]').forEach(button => button.addEventListener('click', () => { state.detail = button.dataset.detail; document.querySelectorAll('[data-detail]').forEach(other => { other.classList.toggle('selected', other === button); other.setAttribute('aria-pressed', String(other === button)); }); }));
-  document.querySelectorAll('[data-example]').forEach(button => button.addEventListener('click', () => { if (state.busy) return; const result = demos[Number(button.dataset.example)]; $('sentence').value = result.sentence; updateCount(); showError(''); renderResult(result); }));
+  document.querySelectorAll('[data-example]').forEach(button => button.addEventListener('click', () => {
+    if (state.busy) return;
+    const result = structuredClone(demos[Number(button.dataset.example)]); result.detail = state.detail;
+    if (state.detail === 'concise') {
+      result.literal_translation = ''; result.skeleton_translation = ''; result.reading_steps = []; result.grammar_points = result.grammar_points.slice(0, 2);
+      const shorten = items => items.forEach(item => { item.explanation = item.explanation.split('。')[0] + '。'; shorten(item.children || []); }); shorten(result.parts);
+    }
+    $('sentence').value = result.sentence; updateCount(); showError(''); renderResult(result);
+  }));
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
   $('history-search').addEventListener('input', renderHistory);
   $('history-toggle').addEventListener('click', () => { const open = document.querySelector('.sidebar').classList.toggle('show-history'); $('history-toggle').setAttribute('aria-expanded', String(open)); });
@@ -221,12 +256,14 @@ function initEvents() {
     finally { $('save-settings').disabled = false; }
   });
   $('copy-result').addEventListener('click', () => state.result && copy(markdown(state.result)));
+  $('expand-result').addEventListener('click', expandAnalysis);
+  $('collapse-result').addEventListener('click', () => { if (state.result?.concise_version && !state.busy) { renderResult(state.result.concise_version); showError(''); } });
   $('export-result').addEventListener('click', () => {
     if (!state.result) return;
     const url = URL.createObjectURL(new Blob([markdown(state.result)], {type: 'text/markdown;charset=utf-8'}));
     const anchor = el('a'); anchor.href = url; anchor.download = `语析_${state.result.sentence.slice(0, 35).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || '笔记'}.md`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('学习笔记已导出');
   });
-  $('delete-result').addEventListener('click', async () => { if (!state.result?.id || !confirm('删除这条学习记录？删除后无法恢复。')) return; try { await api('/api/history/delete', {id: state.result.id}); newAnalysis(); await refreshHistory(); toast('学习记录已删除'); } catch (error) { showError(error.message); } });
+  $('delete-result').addEventListener('click', async () => { if (!state.result?.id || !confirm('删除这条学习记录？删除后无法恢复。')) return; try { await api('/api/history/delete', {id: state.result.id}); state.detailCache.delete(state.result.id); newAnalysis(); await refreshHistory(); toast('学习记录已删除'); } catch (error) { showError(error.message); } });
   $('copy-prompt').addEventListener('click', () => { const sentence = $('sentence').value.trim(); if (!sentence) { toast('请先在输入框中填写英文句子'); return; } copy(`请用简体中文分析下面的英文句子，适合英语基础薄弱的大学生学习。依次提供：1.自然准确的整句翻译；2.主语、谓语、宾语或表语组成的主干和句型；3.用缩进逐层拆解各部分，说明从句内部成分及修饰、指代关系；4.关键语法和搭配；5.理解顺序与中文语序调整。存在歧义或语法问题时明确指出，不要默默改写原文。\n\n${sentence}`); });
 }
 async function boot() {

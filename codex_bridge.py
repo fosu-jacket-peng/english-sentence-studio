@@ -245,7 +245,7 @@ class CodexService:
                 self.warming = False
         threading.Thread(target=work, name="codex-warmup", daemon=True).start()
 
-    def run(self, prompt):
+    def run(self, prompt, schema=None):
         started = time.monotonic()
         with self.lock:
             thread_id = None
@@ -261,7 +261,7 @@ class CodexService:
                 if not isinstance(thread_id, str):
                     raise TransportError("Codex 未创建解析会话，请重试。")
                 pending = deque()
-                schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+                schema = schema if schema is not None else json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
                 ready_at = time.monotonic()
                 turn = self._rpc("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": prompt}],
                                  "outputSchema": schema}, deadline, pending).get("turn", {})
@@ -293,7 +293,8 @@ class CodexService:
                 self.completed += 1
                 self.last_timing = {"connection_seconds": round(ready_at - started, 3),
                                     "generation_seconds": round(ended - ready_at, 3),
-                                    "total_seconds": round(ended - started, 3), "reused_service": reused}
+                                    "total_seconds": round(ended - started, 3), "reused_service": reused,
+                                    "output_characters": len(content)}
                 self.last_error = ""
                 return content
             except TransportError as exc:
@@ -346,8 +347,8 @@ _SERVICE = CodexService()
 atexit.register(_SERVICE.close)
 
 
-def run_codex(prompt):
-    return _SERVICE.run(prompt)
+def run_codex(prompt, schema=None):
+    return _SERVICE.run(prompt, schema=schema)
 
 
 def warm_codex():
