@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "translation": {"type": "string"},
+    "literal_translation": {"type": "string"},
+    "pattern": {"type": "string"},
+    "skeleton": {"type": "string"},
+    "skeleton_translation": {"type": "string"},
+    "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}},
+    "grammar_points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"title": {"type": "string"}, "quote": {"type": "string"}, "explanation": {"type": "string"}},
+        "required": ["title", "quote", "explanation"]
+      }
+    },
+    "reading_steps": {"type": "array", "items": {"type": "string"}},
+    "ambiguities": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["translation", "literal_translation", "pattern", "skeleton", "skeleton_translation", "parts", "grammar_points", "reading_steps", "ambiguities"],
+  "$defs": {
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string"},
+        "role": {"type": "string", "enum": ["subject", "predicate", "object", "predicative", "attribute", "adverbial", "complement", "connective", "other"]},
+        "label": {"type": "string"},
+        "explanation": {"type": "string"},
+        "children": {"type": "array", "items": {"$ref": "#/$defs/part"}}
+      },
+      "required": ["text", "role", "label", "explanation", "children"]
+    }
+  }
+}

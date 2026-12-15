@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>语析 · 看懂每一句英文</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="语析首页"><img src="/favicon.svg" alt="" width="40" height="40"><span>语析<small>SENTENCE STUDIO</small></span></a>
+    <button class="nav active" id="new-analysis"><span>＋</span> 新的解析 <kbd>N</kbd></button>
+    <div class="history-heading"><span>学习记录</span><span id="history-count">0</span></div>
+    <label class="search"><span>⌕</span><input id="history-search" placeholder="查找学过的句子" aria-label="搜索学习记录"></label>
+    <div id="history-list" class="history-list"><p class="history-empty">解析过的句子会保存在这里，<br>方便下次回来复习。</p></div>
+    <div class="sidebar-bottom"><p><span class="local-dot"></span>记录保存在本机</p><button id="settings-open" class="settings-button"><span>⚙</span> 连接设置 <span id="settings-dot" class="status-dot"></span></button></div>
+  </aside>
+  <main>
+    <header class="topbar"><span>你的英语阅读工作台</span><div class="topbar-actions"><button class="text-button" id="history-toggle" aria-expanded="false" aria-controls="history-list">学习记录</button><button class="text-button" id="help-open">使用说明 <span>↗</span></button></div></header>
+    <div class="workspace">
+      <section class="intro"><div class="eyebrow"><span></span> READ IT. UNDERSTAND IT.</div><h1>让每一句英文，<em>清晰起来。</em></h1><p>找到主干，理清修饰关系，把看懂变成真正理解。</p></section>
+      <div class="connection-banner" role="status"><span class="status-dot" id="connection-dot"></span><span id="connection-note">正在检查本机 Codex 登录状态…</span></div>
+      <section class="input-card" aria-label="输入英文句子">
+        <div class="card-label"><label for="sentence">你想读懂哪一句？</label><span>支持长难句 · 从句 · 非谓语结构</span></div>
+        <textarea id="sentence" maxlength="4000" spellcheck="false" placeholder="在这里粘贴或输入英文句子…&#10;The book that you recommended is very useful."></textarea>
+        <div class="input-footer"><div class="detail-switch" aria-label="解析详细程度"><button data-detail="concise" class="selected" aria-pressed="true">简明解析</button><button data-detail="detailed" aria-pressed="false">详细讲解</button></div><div class="input-actions"><span id="char-count">0 / 4000</span><button class="primary" id="analyze">开始解析 <span>↗</span></button></div></div>
+      </section>
+      <div class="below-input"><div class="examples"><span>试一试</span><button data-example="0">定语从句 <span>↗</span></button><button data-example="1">长难句 <span>↗</span></button></div><span class="shortcut"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 解析</span></div>
+      <div id="error" role="alert" hidden></div>
+      <section id="loading" class="loading-card" role="status" hidden><span class="spinner"></span><div><strong>正在读懂这个句子…</strong><p id="loading-text">识别主干、修饰关系与关键语法</p></div></section>
+      <section id="empty-state" class="empty-state"><div class="empty-graphic"><span class="empty-subject">主语</span><i>＋</i><span class="empty-verb">谓语</span><i>＋</i><span class="empty-object">宾语</span></div><h2>长句子的理解，从主干开始</h2><p>输入一句英文，点击开始解析。<br>默认使用本机 Codex 的 ChatGPT 登录，无需填写 API Key。</p><div class="feature-row"><span>01 <b>准确翻译</b></span><span>02 <b>结构拆解</b></span><span>03 <b>语法讲解</b></span></div></section>
+      <section id="result" hidden aria-label="句子解析结果">
+        <div class="result-header"><div><span class="eyebrow">YOUR SENTENCE, UNPACKED</span><h2>句子解析 <span id="result-badge"></span></h2></div><div class="result-actions"><button id="copy-result" class="secondary">复制解析</button><button id="export-result" class="secondary">导出笔记 ↓</button><button id="delete-result" class="icon-button" title="删除当前记录" aria-label="删除当前记录" hidden>⌫</button></div></div>
+        <article class="translation-card"><div class="section-kicker">01 / 整句翻译</div><p class="original" id="original"></p><p class="translation" id="translation"></p><details><summary>查看直译，理解英文顺序</summary><p id="literal"></p></details></article>
+        <div class="result-tabs" role="tablist" aria-label="解析内容"><button role="tab" id="tab-all" aria-controls="panel-structure" aria-selected="true" data-tab="all" class="selected">完整解析</button><button role="tab" id="tab-structure" aria-controls="panel-structure" aria-selected="false" data-tab="structure">句子结构</button><button role="tab" id="tab-learning" aria-controls="panel-learning" aria-selected="false" data-tab="learning">学习要点</button></div>
+        <div id="panel-structure"><article class="result-card"><div class="section-heading"><div class="section-kicker">02 / 抓住主干</div><span id="pattern" class="pattern-badge"></span></div><p id="skeleton" class="skeleton"></p><p id="skeleton-translation" class="muted"></p></article>
+        <article class="result-card"><div class="section-heading"><div class="section-kicker">03 / 分层拆解</div><span class="muted small">颜色帮助识别句子成分</span></div><div class="legend"><span class="subject">主语</span><span class="predicate">谓语</span><span class="object">宾语 / 表语</span><span class="attribute">定语</span><span class="adverbial">状语</span><span class="other">其他</span></div><div id="sentence-blocks" class="sentence-blocks"></div><div id="parts-tree" class="parts-tree"></div></article></div>
+        <div id="panel-learning"><article class="result-card"><div class="section-kicker">04 / 关键语法与表达</div><div id="grammar-points"></div></article><article class="result-card"><div class="section-kicker">05 / 如何理解与翻译</div><ol id="reading-steps" class="reading-steps"></ol></article></div>
+        <article id="ambiguity-card" class="ambiguity-card" hidden><h3>结合语境，再确认一下</h3><ul id="ambiguities"></ul></article>
+        <p class="result-footnote" id="result-footnote"></p>
+      </section>
+      <footer class="page-footer">语析 <span>·</span> 把句子读明白，把英语学扎实。</footer>
+    </div>
+  </main>
+  <dialog id="settings-dialog">
+    <form id="settings-form">
+      <div class="dialog-header"><div><span class="eyebrow">CONNECT YOUR AI</span><h2>选择解析方式</h2></div><button class="icon-button close-dialog" type="button" aria-label="关闭">×</button></div>
+      <p class="dialog-desc">默认通过本机 Codex 使用 ChatGPT 登录，无需 API Key。解析会使用该账户的 Codex 额度，句子会通过 Codex 发送给 OpenAI。</p>
+      <label class="field" for="provider">解析方式</label><select id="provider" class="provider-select"><option value="codex">Codex · ChatGPT 会员登录</option><option value="deepseek">DeepSeek API</option><option value="openai">OpenAI API（单独计费）</option><option value="custom">其他兼容接口 / 本机模型</option></select>
+      <section id="codex-panel" class="codex-panel"><strong>本机 Codex</strong><p id="codex-status">正在检查登录状态…</p><button class="secondary" type="button" id="codex-check">重新检查登录</button><p class="field-note">若未登录，在终端运行 codex login，选择 ChatGPT 登录。会员模式不会自动切换到 API。</p></section>
+      <section id="api-fields" hidden>
+        <p class="field-note api-notice">API 模式使用所填服务商的接口账户，费用和额度与 ChatGPT 会员分开。</p>
+        <label class="field">接口基础地址<input id="base-url" type="url" required placeholder="https://api.deepseek.com" autocomplete="off"><small id="protocol-hint">使用 Chat Completions 协议，程序自动补全请求路径。</small></label>
+        <label class="field">模型名称<input id="model" required autocomplete="off" placeholder="deepseek-flash"><small>模型名称可修改，以服务商账户实际可用模型为准。</small></label>
+        <label class="field">API Key<input id="api-key" type="password" placeholder="粘贴密钥（本机模型可留空）" autocomplete="off"><small id="key-hint">密钥只用于向你设置的接口发送请求。</small></label>
+        <label class="checkbox-row"><input id="clear-key" type="checkbox">清除已保存的密钥</label><label class="checkbox-row"><input id="remember-key" type="checkbox">在这台电脑记住密钥</label>
+        <p class="field-note">默认仅在本次程序运行期间保留密钥。勾选后会以明文保存在项目的 .local/settings.json，请勿分享该文件。</p>
+        <label class="checkbox-row" id="json-mode-row"><input id="json-mode" type="checkbox" checked>启用 JSON 输出模式（不兼容时可关闭）</label>
+      </section>
+      <p id="settings-error" class="form-error" role="alert" hidden></p><div class="dialog-footer"><button type="button" class="secondary close-dialog">取消</button><button class="primary" id="save-settings" type="submit">保存设置</button></div>
+    </form>
+  </dialog>
+  <dialog id="help-dialog"><div class="dialog-header"><h2>从一句英文开始</h2><button class="icon-button close-dialog" aria-label="关闭">×</button></div><ol class="help-list"><li>默认使用本机 Codex 的 ChatGPT 登录，登录正常即可直接使用。</li><li>输入英文句子，按「开始解析」或 Ctrl + Enter。</li><li>先看翻译和主干，再沿着缩进阅读从句结构。</li><li>解析会自动保存到本机，可复制或导出 Markdown 学习笔记。</li></ol><p class="dialog-desc">自动解析需要联网，并使用所登录账户的 Codex 额度。示例可离线预览。AI 解析可能有误，遇到歧义应结合上下文判断。</p><div class="help-links"><a href="https://developers.openai.com/codex/auth" target="_blank" rel="noreferrer">Codex 登录说明 ↗</a><a href="https://developers.openai.com/codex/noninteractive" target="_blank" rel="noreferrer">Codex 调用说明 ↗</a></div><button class="secondary" id="copy-prompt">复制当前句子的分析提问</button><p class="field-note">可粘贴到你使用的 AI 聊天工具。此手动方式不会自动回填结果。</p></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

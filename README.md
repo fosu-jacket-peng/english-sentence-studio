@@ -1,0 +1,89 @@
+# 语析 · Sentence Studio
+
+[![Tests](https://github.com/fosu-jacket-peng/english-sentence-studio/actions/workflows/tests.yml/badge.svg)](https://github.com/fosu-jacket-peng/english-sentence-studio/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+一个面向中文学习者的英文句子语法解析工具。在本地网页中输入英文，自动获取翻译、句子主干、分层结构和关键语法讲解。
+
+默认通过本机官方 Codex CLI 的 **ChatGPT 登录**进行分析，无需在程序中填写 API Key。请求需要联网，并使用所登录账户可用的 Codex 额度；额度不足或调用失败时不会自动切换到付费 API。
+
+## 功能
+
+- 自然中文翻译与辅助理解英文语序的直译。
+- 句型、主干提取，以及主语、谓语、宾语等成分的颜色标记。
+- 从句、非谓语结构的递归拆解与修饰关系说明。
+- 简明解析和详细讲解两种模式。
+- 关键语法、搭配、翻译顺序与歧义提示。
+- 本机学习记录、搜索、复制和 Markdown 笔记导出。
+- 两条可离线查看的人工编写示例。
+- 可选 DeepSeek、OpenAI 或其他兼容 API、本机模型接口。
+
+## 启动
+
+需要 Python 3.10 或更高版本。程序只使用 Python 标准库，不需要运行 `pip install`。
+
+先下载本仓库的 ZIP 并解压，或使用 Git：
+
+```powershell
+git clone https://github.com/fosu-jacket-peng/english-sentence-studio.git
+cd english-sentence-studio
+```
+
+会员模式还需要安装[官方 Codex CLI](https://developers.openai.com/codex/cli)，并完成 ChatGPT 登录：
+
+```powershell
+codex login
+codex login status
+```
+
+Windows 用户双击 `start.cmd`；也可以在项目目录运行：
+
+```powershell
+python app.py
+```
+
+浏览器会自动打开本地页面。默认地址为 `http://127.0.0.1:8765`；端口占用时自动尝试后续端口。使用期间保持启动窗口打开，按 Ctrl+C 退出。
+
+```powershell
+# 不自动打开浏览器，或指定起始端口
+python app.py --no-browser --port 8765
+```
+
+输入句子后，点击「开始解析」或按 Ctrl+Enter。顶部状态栏会显示当前登录与解析方式。详细配置见 [使用说明](使用说明.md)。
+
+## 数据与凭据
+
+解析成功后，原句和结果保存在本机 `.local/history.sqlite3`。本机设置位于 `.local/settings.json`。Git 已忽略整个 `.local` 目录，不会随源码同步学习记录、设置或密钥。
+
+会员模式通过官方 CLI 使用已有登录，不读取、复制或展示登录令牌。Codex 在临时目录中以只读方式运行，不加载用户自定义接口或插件，并停用命令执行、浏览器等无关工具。
+
+若手动选择 API 模式，其计费与 ChatGPT 会员分开。API 密钥默认不写入磁盘；勾选记住密钥后会以明文保存在本机配置文件中，不要分享该文件。
+
+## 测试
+
+```powershell
+python -m unittest discover -s tests -v
+node --check web/app.js
+```
+
+Python 测试使用模拟进程与本机测试接口，不需要真实 Codex 登录或 API Key，不消耗模型额度。JavaScript 语法检查需要 Node.js；运行程序本身不需要 Node.js。
+
+## 文件结构
+
+```text
+app.py                 本地 HTTP 服务、结果校验与历史记录
+codex_bridge.py        Codex CLI 登录检查与结构化解析
+analysis_schema.json   模型输出结构约定
+web/                   网页界面
+tests/                 自动化测试
+start.cmd              Windows 启动入口
+使用说明.md             完整操作说明
+```
+
+AI 语法分析和翻译可能有误，请结合上下文核对。
+
+## 贡献与开源许可
+
+欢迎提交 Issue 或 Pull Request，详见 [贡献指南](CONTRIBUTING.md) 和 [更新记录](CHANGELOG.md)。
+
+本项目采用 [MIT 许可证](LICENSE)。此许可证适用于本项目源码；Codex、ChatGPT 和其他 AI 服务仍遵循各自的服务条款与账户额度规则。
