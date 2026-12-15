@@ -16,7 +16,7 @@ from datetime import datetime
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from codex_bridge import CodexError, codex_status, run_codex
+from codex_bridge import CodexError, codex_status, run_codex, warm_codex, close_codex, codex_runtime
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / ".local"
@@ -129,7 +129,9 @@ def request_analysis(settings, sentence, detail):
             content = run_codex(instruction + SYSTEM_PROMPT + "\n\n" + prompt)
         except CodexError as exc:
             raise UserError(str(exc), 502) from None
-        return finish_analysis(parse_model_json(content), sentence, "Codex（ChatGPT 登录）", "codex")
+        result = finish_analysis(parse_model_json(content), sentence, "Codex（ChatGPT 登录）", "codex")
+        result["timings"] = codex_runtime()["last_timing"]
+        return result
     target = endpoint(settings["base_url"], settings["provider"])
     key = settings.get("api_key", "")
     if not key and urllib.parse.urlsplit(target).hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -223,6 +225,7 @@ class State:
             public = {**{k: v for k, v in self.settings.items() if k != "api_key"}, "has_key": bool(self.settings["api_key"])}
         if public["provider"] == "codex":
             public["codex_status"] = codex_status()
+            public["codex_runtime"] = codex_runtime()
         return public
 
     def save_settings(self, data):
@@ -312,7 +315,9 @@ def make_handler(state):
                     return self.send(200, {"token": state.token, "settings": state.public_settings(), "providers": PROVIDERS})
                 self.secure(token=True)
                 if path == "/api/codex/status":
-                    return self.send(200, codex_status())
+                    return self.send(200, {**codex_status(), "runtime": codex_runtime()})
+                if path == "/api/codex/runtime":
+                    return self.send(200, codex_runtime())
                 if path == "/api/history":
                     return self.send(200, state.history())
                 if path.startswith("/api/history/"):
@@ -340,7 +345,10 @@ def make_handler(state):
                 if not isinstance(data, dict):
                     raise UserError("请求格式不正确。")
                 if self.path == "/api/settings":
-                    return self.send(200, state.save_settings(data))
+                    saved = state.save_settings(data)
+                    if saved["provider"] == "codex":
+                        warm_codex()
+                    return self.send(200, saved)
                 if self.path == "/api/analyze":
                     sentence = data.get("sentence", "")
                     if not isinstance(sentence, str) or not sentence.strip():
@@ -389,11 +397,14 @@ def main():
     print(f"\n语析已启动：{url}\n使用期间请保持此窗口打开。按 Ctrl+C 退出。\n", flush=True)
     if not args.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    if state.settings["provider"] == "codex":
+        warm_codex()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        close_codex()
         server.server_close()
 
 

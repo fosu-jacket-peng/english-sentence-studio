@@ -45,7 +45,7 @@
       <div class="dialog-header"><div><span class="eyebrow">CONNECT YOUR AI</span><h2>选择解析方式</h2></div><button class="icon-button close-dialog" type="button" aria-label="关闭">×</button></div>
       <p class="dialog-desc">默认通过本机 Codex 使用 ChatGPT 登录，无需 API Key。解析会使用该账户的 Codex 额度，句子会通过 Codex 发送给 OpenAI。</p>
       <label class="field" for="provider">解析方式</label><select id="provider" class="provider-select"><option value="codex">Codex · ChatGPT 会员登录</option><option value="deepseek">DeepSeek API</option><option value="openai">OpenAI API（单独计费）</option><option value="custom">其他兼容接口 / 本机模型</option></select>
-      <section id="codex-panel" class="codex-panel"><strong>本机 Codex</strong><p id="codex-status">正在检查登录状态…</p><button class="secondary" type="button" id="codex-check">重新检查登录</button><p class="field-note">若未登录，在终端运行 codex login，选择 ChatGPT 登录。会员模式不会自动切换到 API。</p></section>
+      <section id="codex-panel" class="codex-panel"><strong>本机 Codex 常驻服务</strong><p id="codex-status">正在检查登录状态…</p><button class="secondary" type="button" id="codex-check">重新检查登录</button><p class="field-note">程序启动时自动预热，后续句子复用同一服务并使用独立会话。关闭程序时自动结束服务。若未登录，运行 codex login 后重试。</p></section>
       <section id="api-fields" hidden>
         <p class="field-note api-notice">API 模式使用所填服务商的接口账户，费用和额度与 ChatGPT 会员分开。</p>
         <label class="field">接口基础地址<input id="base-url" type="url" required placeholder="https://api.deepseek.com" autocomplete="off"><small id="protocol-hint">使用 Chat Completions 协议，程序自动补全请求路径。</small></label>

@@ -1,6 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const state = {token: '', settings: {}, providers: {}, codexStatus: {}, history: [], result: null, detail: 'concise', busy: false, tab: 'all'};
+const state = {token: '', settings: {}, providers: {}, codexStatus: {}, codexRuntime: {}, history: [], result: null, detail: 'concise', busy: false, tab: 'all'};
 const part = (text, role, label, explanation, children = []) => ({text, role, label, explanation, children});
 const demos = [
   {
@@ -61,7 +61,7 @@ function updateProtocol() {
   const isCodex = $('provider').value === 'codex';
   $('codex-panel').hidden = !isCodex; $('api-fields').hidden = isCodex;
   $('api-fields').querySelectorAll('input').forEach(input => input.disabled = isCodex);
-  $('codex-status').textContent = state.codexStatus.message || '点击「重新检查登录」确认本机 Codex 是否可用。';
+  $('codex-status').textContent = codexStatusText();
   const isOpenAI = $('provider').value === 'openai';
   $('protocol-hint').textContent = isOpenAI ? '使用 OpenAI Responses 协议，程序自动补全 /responses。' : '使用 Chat Completions 协议，程序自动补全 /chat/completions。';
   $('json-mode-row').hidden = isOpenAI;
@@ -72,7 +72,8 @@ function updateSettingsStatus() {
     const status = state.codexStatus;
     $('settings-dot').classList.toggle('ready', Boolean(status.ready)); $('connection-dot').classList.toggle('ready', Boolean(status.ready));
     $('settings-open').title = status.message || '检查本机 Codex 登录';
-    $('connection-note').textContent = status.ready ? 'Codex 会员模式 · 已通过 ChatGPT 登录 · 无需 API Key' : (status.message || '请在连接设置中检查本机 Codex 登录。');
+    const runtime = state.codexRuntime;
+    $('connection-note').textContent = status.ready ? `Codex 会员模式 · ${runtime.running ? '常驻服务已就绪' : runtime.warming ? '正在预热常驻服务…' : '已登录，提交时建立常驻连接'} · 无需 API Key` : (status.message || '请在连接设置中检查本机 Codex 登录。');
     return;
   }
   let local = false; try { local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(s.base_url).hostname); } catch {}
@@ -82,9 +83,23 @@ function updateSettingsStatus() {
   $('connection-note').textContent = configured ? '当前使用 API / 本机模型模式，额度以所选服务商为准。' : '当前为 API 模式，请在连接设置中填写接口信息；也可选择 Codex 会员登录。';
   $('settings-open').title = configured ? '已填写接口配置（尚不代表连接成功）' : '请先填写 AI 接口';
 }
+function codexStatusText() {
+  const base = state.codexStatus.message || '点击「重新检查登录」确认本机 Codex 是否可用。';
+  const runtime = state.codexRuntime;
+  return base + (runtime.running ? ' 常驻服务已就绪，后续句子复用连接。' : runtime.warming ? ' 正在预热常驻服务。' : runtime.last_error ? ` ${runtime.last_error}` : ' 首次解析时自动连接常驻服务。');
+}
+async function pollRuntime(attempt = 0) {
+  clearTimeout(pollRuntime.timer);
+  if (state.settings.provider !== 'codex') return;
+  try {
+    state.codexRuntime = await api('/api/codex/runtime'); updateSettingsStatus();
+    $('codex-status').textContent = codexStatusText();
+    if (state.codexRuntime.warming && attempt < 15) pollRuntime.timer = setTimeout(() => pollRuntime(attempt + 1), 2000);
+  } catch { /* 状态提示失败不影响提交解析。 */ }
+}
 async function checkCodex() {
   $('codex-check').disabled = true; $('codex-status').textContent = '正在检查本机 Codex 登录…';
-  try { state.codexStatus = await api('/api/codex/status'); $('codex-status').textContent = state.codexStatus.message; updateSettingsStatus(); }
+  try { state.codexStatus = await api('/api/codex/status'); state.codexRuntime = state.codexStatus.runtime || {}; $('codex-status').textContent = codexStatusText(); updateSettingsStatus(); }
   catch (error) { $('codex-status').textContent = error.message; }
   finally { $('codex-check').disabled = false; }
 }
@@ -128,7 +143,12 @@ function renderResult(result) {
   const ambiguities = $('ambiguities'); ambiguities.replaceChildren(); result.ambiguities.forEach(note => ambiguities.append(el('li', '', note)));
   $('ambiguity-card').hidden = !result.ambiguities.length;
   $('delete-result').hidden = !result.id;
-  $('result-footnote').textContent = result.demo ? '人工编写的示例，仅供预览；修改句子后请点击「开始解析」。' : `由 ${result.model} 生成 · ${new Date(result.created_at).toLocaleString('zh-CN')} · AI 解析请结合语境核对`;
+  let timing = '';
+  if (result.timings && [result.timings.total_seconds, result.timings.connection_seconds, result.timings.generation_seconds].every(Number.isFinite)) {
+    const t = result.timings;
+    timing = ` · 总耗时 ${t.total_seconds.toFixed(1)} 秒（连接准备 ${t.connection_seconds.toFixed(2)} 秒，生成与等待 ${t.generation_seconds.toFixed(1)} 秒） · ${t.reused_service ? '复用常驻服务' : '新建服务连接'}`;
+  }
+  $('result-footnote').textContent = result.demo ? '人工编写的示例，仅供预览；修改句子后请点击「开始解析」。' : `由 ${result.model} 生成 · ${new Date(result.created_at).toLocaleString('zh-CN')}${timing} · AI 解析请结合语境核对`;
   selectTab('all'); renderHistory();
 }
 async function analyze() {
@@ -143,7 +163,7 @@ async function analyze() {
   let result;
   try { result = await api('/api/analyze', {sentence, detail: state.detail}); renderResult(result); }
   catch (error) { showError(error.message); if (state.result) $('result').hidden = false; else $('empty-state').hidden = false; }
-  finally { setBusy(false); }
+  finally { setBusy(false); if (state.settings.provider === 'codex') pollRuntime(); }
   if (result) { try { await refreshHistory(); } catch { toast('解析成功，记录列表暂时未能刷新。'); } }
 }
 function markdown(result) {
@@ -194,7 +214,9 @@ function initEvents() {
     try {
       state.settings = await api('/api/settings', {provider: $('provider').value, base_url: $('base-url').value, model: $('model').value, api_key: $('api-key').value, remember: $('remember-key').checked, clear_key: $('clear-key').checked, json_mode: $('json-mode').checked});
       if (state.settings.codex_status) state.codexStatus = state.settings.codex_status;
+      state.codexRuntime = state.settings.codex_runtime || {};
       $('api-key').value = ''; $('settings-dialog').close(); updateSettingsStatus(); showError(''); toast('设置已保存，可以开始解析了');
+      if (state.settings.provider === 'codex') pollRuntime();
     } catch (error) { $('settings-error').textContent = error.message; $('settings-error').hidden = false; }
     finally { $('save-settings').disabled = false; }
   });
@@ -209,7 +231,7 @@ function initEvents() {
 }
 async function boot() {
   $('analyze').disabled = true;
-  try { const data = await api('/api/bootstrap'); state.token = data.token; state.settings = data.settings; state.providers = data.providers; state.codexStatus = data.settings.codex_status || {}; initEvents(); updateSettingsStatus(); $('analyze').disabled = false; await refreshHistory(); }
+  try { const data = await api('/api/bootstrap'); state.token = data.token; state.settings = data.settings; state.providers = data.providers; state.codexStatus = data.settings.codex_status || {}; state.codexRuntime = data.settings.codex_runtime || {}; initEvents(); updateSettingsStatus(); $('analyze').disabled = false; if (state.settings.provider === 'codex') pollRuntime(); await refreshHistory(); }
   catch (error) { showError(error.message + ' 请刷新页面重试。'); }
 }
 boot();
