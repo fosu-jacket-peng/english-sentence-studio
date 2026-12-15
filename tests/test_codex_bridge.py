@@ -62,6 +62,24 @@ class ResidentServiceTests(unittest.TestCase):
         self.assertEqual(self.service.starts, 1)
         self.assertTrue(self.service.last_timing["reused_service"])
 
+    def test_effort_is_explicit_on_thread_and_turn_without_changing_shared_defaults(self):
+        low = json.loads(self.service.run("quick", effort="low"))
+        self.assertEqual(low["thread_options"]["config"]["model_reasoning_effort"], "low")
+        self.assertEqual(low["turn_effort"], "low")
+        self.assertEqual(self.service.last_timing["reasoning_effort"], "low")
+        high = json.loads(self.service.run("detailed", effort="high"))
+        self.assertEqual(high["pid"], low["pid"])
+        self.assertEqual(high["thread_options"]["config"]["model_reasoning_effort"], "high")
+        self.assertEqual(high["turn_effort"], "high")
+        self.assertEqual(self.service.last_timing["reasoning_effort"], "high")
+        self.assertNotIn("model_reasoning_effort", self.service.thread_config)
+
+    def test_unconfirmed_effort_does_not_silently_submit_at_a_higher_setting(self):
+        self.mode = "wrong_effort"
+        with self.assertRaisesRegex(bridge.CodexError, "未确认"):
+            self.service.run("quick", effort="low")
+        self.assertEqual(self.service.completed, 0)
+
     def test_stopped_process_is_restarted_on_next_explicit_request(self):
         first = json.loads(self.service.run("first"))
         self.service.process.kill()

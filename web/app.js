@@ -158,6 +158,7 @@ function renderResult(result) {
   if (result.timings && [result.timings.total_seconds, result.timings.connection_seconds, result.timings.generation_seconds].every(Number.isFinite)) {
     const t = result.timings;
     timing = ` · 总耗时 ${t.total_seconds.toFixed(1)} 秒（连接准备 ${t.connection_seconds.toFixed(2)} 秒，生成与等待 ${t.generation_seconds.toFixed(1)} 秒） · ${t.reused_service ? '复用常驻服务' : '新建服务连接'}`;
+    if (['low', 'high'].includes(t.reasoning_effort)) timing += ` · 推理档位 ${t.reasoning_effort}`;
   }
   $('result-footnote').textContent = result.demo ? '人工编写的示例，仅供预览；修改句子后请点击「开始解析」。' : `由 ${result.model} 生成 · ${new Date(result.created_at).toLocaleString('zh-CN')}${timing} · AI 解析请结合语境核对`;
   selectTab('all'); renderHistory();

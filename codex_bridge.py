@@ -245,7 +245,9 @@ class CodexService:
                 self.warming = False
         threading.Thread(target=work, name="codex-warmup", daemon=True).start()
 
-    def run(self, prompt, schema=None):
+    def run(self, prompt, schema=None, effort=None):
+        if effort not in (None, "low", "high"):
+            raise CodexError("不支持的推理档位。")
         started = time.monotonic()
         with self.lock:
             thread_id = None
@@ -253,18 +255,26 @@ class CodexService:
                 reused = self._ensure()
                 deadline = time.monotonic() + TIMEOUT
                 self._account(deadline)  # 通过已有管道确认认证方式，不再每句启动 login status。
+                thread_config = self.thread_config.copy()
+                if effort is not None:
+                    thread_config["model_reasoning_effort"] = effort
                 thread = self._rpc("thread/start", {"ephemeral": True, "modelProvider": "openai",
                                    "approvalPolicy": "never", "sandbox": "read-only", "cwd": self.directory.name,
                                    "baseInstructions": TEACHER_INSTRUCTIONS, "developerInstructions": TEACHER_INSTRUCTIONS,
-                                   "config": self.thread_config}, deadline)
+                                   "config": thread_config}, deadline)
                 thread_id = thread.get("thread", {}).get("id")
                 if not isinstance(thread_id, str):
                     raise TransportError("Codex 未创建解析会话，请重试。")
+                effective_effort = thread.get("reasoningEffort")
+                if effort is not None and effective_effort != effort:
+                    raise CodexError("Codex 未确认所选推理档位，请更新 Codex 后重试。")
                 pending = deque()
                 schema = schema if schema is not None else json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
                 ready_at = time.monotonic()
-                turn = self._rpc("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": prompt}],
-                                 "outputSchema": schema}, deadline, pending).get("turn", {})
+                turn_params = {"threadId": thread_id, "input": [{"type": "text", "text": prompt}], "outputSchema": schema}
+                if effort is not None:
+                    turn_params["effort"] = effort
+                turn = self._rpc("turn/start", turn_params, deadline, pending).get("turn", {})
                 turn_id = turn.get("id")
                 if not isinstance(turn_id, str):
                     raise TransportError("Codex 未创建分析请求，请重试。")
@@ -294,7 +304,7 @@ class CodexService:
                 self.last_timing = {"connection_seconds": round(ready_at - started, 3),
                                     "generation_seconds": round(ended - ready_at, 3),
                                     "total_seconds": round(ended - started, 3), "reused_service": reused,
-                                    "output_characters": len(content)}
+                                    "output_characters": len(content), "reasoning_effort": effective_effort}
                 self.last_error = ""
                 return content
             except TransportError as exc:
@@ -347,8 +357,8 @@ _SERVICE = CodexService()
 atexit.register(_SERVICE.close)
 
 
-def run_codex(prompt, schema=None):
-    return _SERVICE.run(prompt, schema=schema)
+def run_codex(prompt, schema=None, effort=None):
+    return _SERVICE.run(prompt, schema=schema, effort=effort)
 
 
 def warm_codex():

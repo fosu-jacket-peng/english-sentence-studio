@@ -48,6 +48,7 @@ class QuickAnalysisTests(unittest.TestCase):
                 result = app.request_analysis({"provider": "codex"}, "She smiled.", mode)
                 self.assertEqual(result["detail"], mode)
                 self.assertIs(model.call_args.kwargs["schema"], app.OUTPUT_SCHEMAS[mode])
+                self.assertEqual(model.call_args.kwargs["effort"], "low" if mode == "concise" else "high")
                 if mode == "concise":
                     self.assertIn("最多两", model.call_args.args[0])
                     self.assertEqual(result["reading_steps"], [])

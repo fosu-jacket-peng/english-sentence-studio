@@ -29,7 +29,8 @@ for line in sys.stdin:
     elif method == "thread/start":
         thread_id = f"thread-{len(threads) + 1}"
         threads[thread_id] = params
-        send({"id": request_id, "result": {"thread": {"id": thread_id}}})
+        effort = "high" if mode == "wrong_effort" else params.get("config", {}).get("model_reasoning_effort", "high")
+        send({"id": request_id, "result": {"thread": {"id": thread_id}, "reasoningEffort": effort}})
     elif method == "turn/start":
         if mode == "timeout":
             time.sleep(30)
@@ -44,7 +45,7 @@ for line in sys.stdin:
             denied = "error" in json.loads(sys.stdin.readline())
         # 确认 ACK 前到达的通知不会丢失；其他线程的完成事件必须忽略。
         send({"method": "turn/completed", "params": {"threadId": "unrelated", "turn": {"id": turn_id, "status": "completed"}}})
-        result = {"answer": params["input"][0]["text"], "thread_id": thread_id, "thread_options": threads[thread_id], "pid": os.getpid(), "request_denied": denied}
+        result = {"answer": params["input"][0]["text"], "thread_id": thread_id, "thread_options": threads[thread_id], "turn_effort": params.get("effort"), "pid": os.getpid(), "request_denied": denied}
         send({"method": "item/completed", "params": {"threadId": thread_id, "turnId": turn_id, "item": {"type": "agentMessage", "id": "answer", "phase": "final_answer", "text": json.dumps(result)}}})
         send({"id": request_id, "result": {"turn": {"id": turn_id, "status": "inProgress"}}})
         turn = {"id": turn_id, "status": "failed", "error": {"message": "usage limit reached: PRIVATE DIAGNOSTICS"}} if mode == "quota" else {"id": turn_id, "status": "completed"}
